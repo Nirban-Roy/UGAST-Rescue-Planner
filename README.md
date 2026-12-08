@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0f0c29,100:ff0084&height=180&section=header&text=UGAST%2A%20Rescue%20Planner&fontColor=ffffff&fontSize=42&fontAlignY=35&desc=Urgency-Guided%20Adaptive%20Sampling%20Tree&descAlignY=58" alt="UGAST* Rescue Planner" />
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0f0c29,100:ff0084&height=180&section=header&text=UGAST%2A&fontColor=ffffff&fontSize=42&fontAlignY=35&desc=Urgency-Guided%20Adaptive%20Sampling%20Tree&descAlignY=58" alt="UGAST*" />
 
 ![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white) ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
 
-**[🚀 Live demo](https://nirban-roy.github.io/UGAST-Rescue-Planner/)**
+**[🚀 Live demo](https://nirban-roy.github.io/UGAST/)**
 
 </div>
 
@@ -37,7 +37,7 @@ flowchart LR
 ## ▶️ Run it
 
 ```bash
-git clone https://github.com/Nirban-Roy/UGAST-Rescue-Planner.git
+git clone https://github.com/Nirban-Roy/UGAST.git
 ```
 
 Then open `index.html` in a web browser.
@@ -45,7 +45,7 @@ Then open `index.html` in a web browser.
 ## 🗂️ Directory structure
 
 ```text
-UGAST-Rescue-Planner/
+UGAST/
 └── index.html
 ```
 
