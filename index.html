@@ -1,0 +1,1761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UGAST* — Urgency-Guided Adaptive Sampling Tree</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;500&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --blue: #2563EB;
+    --blue-light: #DBEAFE;
+    --red: #DC2626;
+    --red-light: #FEE2E2;
+    --green: #16A34A;
+    --green-light: #DCFCE7;
+    --orange: #EA580C;
+    --yellow: #D97706;
+    --purple: #7C3AED;
+    --purple-light: #EDE9FE;
+    --bg: #F8FAFC;
+    --card: rgba(255,255,255,0.85);
+    --border: rgba(0,0,0,0.07);
+    --shadow: 0 4px 24px rgba(0,0,0,0.08);
+    --shadow-lg: 0 8px 40px rgba(0,0,0,0.12);
+    --text: #0F172A;
+    --text-muted: #64748B;
+    --font-display: 'Syne', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+    --font-body: 'Lato', sans-serif;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg);
+    color: var(--text);
+    overflow-x: hidden;
+  }
+
+  /* ===== HERO ===== */
+  #hero {
+    position: relative;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: linear-gradient(135deg, #f0f4ff 0%, #fff 50%, #f0fff4 100%);
+  }
+
+  #hero-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    opacity: 0.35;
+  }
+
+  .hero-content {
+    position: relative;
+    z-index: 2;
+    text-align: center;
+    padding: 2rem;
+    max-width: 800px;
+  }
+
+  .hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: var(--purple-light);
+    color: var(--purple);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    padding: 0.35rem 1rem;
+    border-radius: 100px;
+    margin-bottom: 1.5rem;
+    font-weight: 500;
+    border: 1px solid rgba(124,58,237,0.2);
+    animation: fadeSlideUp 0.6s ease both;
+  }
+
+  .hero-badge::before { content: '◆'; font-size: 0.6rem; }
+
+  h1 {
+    font-family: var(--font-display);
+    font-size: clamp(2.2rem, 5vw, 4rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    animation: fadeSlideUp 0.7s 0.1s ease both;
+    background: linear-gradient(135deg, #1e3a8a 0%, #7c3aed 50%, #059669 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 1rem;
+  }
+
+  .hero-sub {
+    font-size: 1.1rem;
+    color: var(--text-muted);
+    max-width: 560px;
+    margin: 0 auto 2.5rem;
+    line-height: 1.7;
+    animation: fadeSlideUp 0.7s 0.2s ease both;
+  }
+
+  .hero-btns {
+    display: flex;
+    gap: 1rem;
+    justify-content: center;
+    flex-wrap: wrap;
+    animation: fadeSlideUp 0.7s 0.3s ease both;
+  }
+
+  .btn {
+    padding: 0.8rem 2rem;
+    border-radius: 12px;
+    font-family: var(--font-display);
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: none;
+    transition: all 0.2s ease;
+    letter-spacing: 0.01em;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, var(--blue), var(--purple));
+    color: white;
+    box-shadow: 0 4px 20px rgba(37,99,235,0.35);
+  }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(37,99,235,0.45); }
+
+  .btn-outline {
+    background: white;
+    color: var(--text);
+    border: 1.5px solid var(--border);
+    box-shadow: var(--shadow);
+  }
+  .btn-outline:hover { transform: translateY(-2px); border-color: var(--blue); color: var(--blue); }
+
+  .scroll-hint {
+    position: absolute;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    animation: bounce 2s infinite;
+    font-family: var(--font-mono);
+  }
+  .scroll-hint::after { content: '↓'; font-size: 1.1rem; }
+
+  /* ===== SIMULATION SECTION ===== */
+  #sim-section {
+    padding: 2rem 1.5rem 4rem;
+    max-width: 1600px;
+    margin: 0 auto;
+  }
+
+  .section-label {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.15em;
+    color: var(--blue);
+    text-transform: uppercase;
+    margin-bottom: 0.5rem;
+  }
+
+  .section-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.5rem, 3vw, 2.2rem);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.5rem;
+  }
+
+  .section-desc {
+    color: var(--text-muted);
+    font-size: 0.95rem;
+    margin-bottom: 2rem;
+  }
+
+  /* ===== STEP INDICATOR ===== */
+  .step-ribbon {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 1.5rem;
+  }
+
+  .step-pill {
+    padding: 0.35rem 0.9rem;
+    border-radius: 100px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    background: white;
+    border: 1.5px solid var(--border);
+    color: var(--text-muted);
+    transition: all 0.3s ease;
+    white-space: nowrap;
+  }
+  .step-pill.active {
+    background: var(--blue);
+    color: white;
+    border-color: var(--blue);
+    box-shadow: 0 2px 12px rgba(37,99,235,0.3);
+  }
+  .step-pill.done {
+    background: var(--green-light);
+    color: var(--green);
+    border-color: rgba(22,163,74,0.3);
+  }
+
+  /* ===== LAYOUT ===== */
+  .sim-layout {
+    display: grid;
+    grid-template-columns: 1fr 280px;
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  @media (max-width: 900px) {
+    .sim-layout { grid-template-columns: 1fr; }
+  }
+
+  /* ===== CANVAS CARD ===== */
+  .canvas-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+    backdrop-filter: blur(12px);
+    position: relative;
+  }
+
+  .canvas-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 1.2rem;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255,255,255,0.9);
+  }
+
+  .canvas-title {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot-red { background: #FF5F57; }
+  .dot-yellow { background: #FEBC2E; }
+  .dot-green { background: #28C840; }
+
+  .phase-badge {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    padding: 0.25rem 0.8rem;
+    border-radius: 100px;
+    background: var(--blue-light);
+    color: var(--blue);
+    font-weight: 500;
+    transition: all 0.3s ease;
+  }
+
+  #mainCanvas {
+    display: block;
+    width: 100%;
+    cursor: crosshair;
+  }
+
+  /* ===== TOOLTIP ===== */
+  #tooltip {
+    position: fixed;
+    background: rgba(15,23,42,0.92);
+    color: white;
+    padding: 0.8rem 1rem;
+    border-radius: 12px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    pointer-events: none;
+    z-index: 999;
+    max-width: 260px;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    line-height: 1.6;
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  #tooltip.show { opacity: 1; }
+  #tooltip .eq { color: #93C5FD; font-size: 0.8rem; margin-top: 0.3rem; }
+
+  /* ===== RIGHT PANEL ===== */
+  .right-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .panel-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 1.2rem;
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(8px);
+  }
+
+  .panel-title {
+    font-family: var(--font-display);
+    font-size: 0.85rem;
+    font-weight: 700;
+    margin-bottom: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--text);
+  }
+
+  .panel-title .icon {
+    width: 22px; height: 22px;
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.75rem;
+  }
+  .icon-blue { background: var(--blue-light); color: var(--blue); }
+  .icon-green { background: var(--green-light); color: var(--green); }
+  .icon-purple { background: var(--purple-light); color: var(--purple); }
+
+  /* SLIDERS */
+  .slider-group { margin-bottom: 1rem; }
+  .slider-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin-bottom: 0.4rem;
+    font-family: var(--font-mono);
+  }
+  .slider-val { color: var(--blue); font-weight: 500; }
+
+  input[type=range] {
+    width: 100%;
+    height: 4px;
+    -webkit-appearance: none;
+    appearance: none;
+    border-radius: 4px;
+    background: #E2E8F0;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--blue);
+    box-shadow: 0 2px 6px rgba(37,99,235,0.4);
+    cursor: pointer;
+    transition: transform 0.15s ease;
+  }
+  input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.3); }
+
+  /* BUTTONS */
+  .btn-group { display: flex; flex-direction: column; gap: 0.5rem; }
+
+  .ctrl-btn {
+    width: 100%;
+    padding: 0.6rem;
+    border-radius: 10px;
+    font-family: var(--font-display);
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1.5px solid var(--border);
+    background: white;
+    color: var(--text);
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+  }
+  .ctrl-btn:hover { background: var(--blue-light); border-color: var(--blue); color: var(--blue); transform: translateY(-1px); }
+  .ctrl-btn.danger:hover { background: var(--red-light); border-color: var(--red); color: var(--red); }
+  .ctrl-btn.active-btn { background: var(--blue); color: white; border-color: var(--blue); }
+
+  /* METRICS */
+  .metric-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+  }
+
+  .metric-item {
+    background: var(--bg);
+    border-radius: 10px;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--border);
+  }
+  .metric-label {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 0.2rem;
+  }
+  .metric-val {
+    font-family: var(--font-mono);
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--text);
+    transition: color 0.3s ease;
+  }
+  .metric-val.green { color: var(--green); }
+  .metric-val.blue { color: var(--blue); }
+  .metric-val.purple { color: var(--purple); }
+  .metric-val.orange { color: var(--orange); }
+
+  .target-display {
+    background: var(--purple-light);
+    border-radius: 10px;
+    padding: 0.7rem;
+    border: 1px solid rgba(124,58,237,0.2);
+    margin-top: 0.6rem;
+  }
+  .target-label { font-family: var(--font-mono); font-size: 0.65rem; color: var(--purple); margin-bottom: 0.2rem; }
+  .target-name { font-family: var(--font-display); font-size: 0.9rem; font-weight: 700; color: var(--purple); }
+
+  /* MINI MAP */
+  #miniMap {
+    width: 100%;
+    border-radius: 10px;
+    display: block;
+    border: 1px solid var(--border);
+  }
+
+  /* LEGEND */
+  .legend { display: flex; flex-direction: column; gap: 0.4rem; }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+  .legend-dot {
+    width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0;
+  }
+
+  /* LOG */
+  .log-box {
+    height: 90px;
+    overflow-y: auto;
+    background: #F1F5F9;
+    border-radius: 8px;
+    padding: 0.5rem 0.7rem;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    line-height: 1.8;
+    border: 1px solid var(--border);
+  }
+  .log-entry { color: var(--text-muted); }
+  .log-entry.info { color: var(--blue); }
+  .log-entry.success { color: var(--green); }
+  .log-entry.warn { color: var(--orange); }
+
+  /* ===== EXPLANATION SECTION ===== */
+  #explain-section {
+    padding: 4rem 2rem;
+    background: white;
+    border-top: 1px solid var(--border);
+  }
+
+  .explain-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1.5rem;
+    max-width: 1100px;
+    margin: 2rem auto 0;
+  }
+
+  .explain-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 1.5rem;
+    transition: all 0.25s ease;
+    position: relative;
+    overflow: hidden;
+  }
+  .explain-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); }
+  .explain-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: var(--accent-color, var(--blue));
+  }
+
+  .explain-icon {
+    font-size: 1.8rem;
+    margin-bottom: 0.8rem;
+  }
+  .explain-card h3 {
+    font-family: var(--font-display);
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 0.4rem;
+  }
+  .explain-card p {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    line-height: 1.6;
+  }
+  .explain-eq {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--blue);
+    margin-top: 0.6rem;
+    background: var(--blue-light);
+    padding: 0.3rem 0.6rem;
+    border-radius: 6px;
+    display: inline-block;
+  }
+
+  /* ===== FOOTER ===== */
+  footer {
+    padding: 2rem;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    border-top: 1px solid var(--border);
+    background: white;
+  }
+
+  /* ===== ANIMATIONS ===== */
+  @keyframes fadeSlideUp {
+    from { opacity: 0; transform: translateY(24px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes bounce {
+    0%, 100% { transform: translateX(-50%) translateY(0); }
+    50% { transform: translateX(-50%) translateY(6px); }
+  }
+  @keyframes pulse-ring {
+    0% { transform: scale(0.8); opacity: 0.8; }
+    100% { transform: scale(2.5); opacity: 0; }
+  }
+
+  .pulse {
+    animation: pulse-ring 1.5s ease-out infinite;
+  }
+
+  /* Phase transitions */
+  .phase-badge.sampling { background: #FEF3C7; color: #92400E; }
+  .phase-badge.pathfinding { background: var(--blue-light); color: var(--blue); }
+  .phase-badge.optimizing { background: var(--green-light); color: var(--green); }
+  .phase-badge.rerouting { background: var(--red-light); color: var(--red); }
+  .phase-badge.complete { background: var(--green-light); color: var(--green); }
+
+  /* Scrollbar */
+  .log-box::-webkit-scrollbar { width: 4px; }
+  .log-box::-webkit-scrollbar-track { background: transparent; }
+  .log-box::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 4px; }
+
+  .center-text { text-align: center; }
+</style>
+</head>
+<body>
+
+<!-- ============ HERO ============ -->
+<section id="hero">
+  <canvas id="hero-canvas"></canvas>
+  <div class="hero-content">
+    <div class="hero-badge">Research Demo — v2.4.1 — UAV Path Planning</div>
+    <h1>UGAST* Algorithm<br>Real-Time Rescue Simulation</h1>
+    <p class="hero-sub">Urgency-Guided Adaptive Sampling Tree — watch AI generate safe, urgency-aware rescue paths in dynamic environments with live obstacle adaptation.</p>
+    <div class="hero-btns">
+      <button class="btn btn-primary" onclick="scrollToSim()">▶ Start Simulation</button>
+      <button class="btn btn-outline" onclick="document.getElementById('explain-section').scrollIntoView({behavior:'smooth'})">How It Works</button>
+    </div>
+  </div>
+  <div class="scroll-hint">scroll to explore</div>
+</section>
+
+<!-- ============ SIMULATION ============ -->
+<section id="sim-section">
+  <div class="section-label">// CORE SIMULATION ENGINE</div>
+  <div class="section-title">Live Algorithm Visualization</div>
+  <p class="section-desc">Click canvas to add obstacles · Hover nodes to inspect equations · Use controls to tune parameters</p>
+
+  <div class="step-ribbon">
+    <div class="step-pill" id="sp0">① Terrain Gen</div>
+    <div class="step-pill" id="sp1">② Node Sampling</div>
+    <div class="step-pill" id="sp2">③ Urgency Bias</div>
+    <div class="step-pill" id="sp3">④ Potential Fields</div>
+    <div class="step-pill" id="sp4">⑤ Path Formation</div>
+    <div class="step-pill" id="sp5">⑥ Re-routing</div>
+  </div>
+
+  <div class="sim-layout">
+    <!-- CANVAS -->
+    <div class="canvas-card">
+      <div class="canvas-header">
+        <div class="canvas-title">
+          <div class="dot dot-red"></div>
+          <div class="dot dot-yellow"></div>
+          <div class="dot dot-green"></div>
+          <span style="margin-left:4px">ugast_sim.canvas — Mission Zone Alpha</span>
+        </div>
+        <div class="phase-badge" id="phaseBadge">IDLE</div>
+      </div>
+      <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <!-- RIGHT PANEL -->
+    <div class="right-panel">
+
+      <!-- CONTROLS -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <div class="icon icon-blue">⚙</div> Parameters
+        </div>
+        <div class="slider-group">
+          <div class="slider-label"><span>Obstacle Density</span><span class="slider-val" id="obsVal">35%</span></div>
+          <input type="range" id="obsDensity" min="10" max="60" value="35">
+        </div>
+        <div class="slider-group">
+          <div class="slider-label"><span>Survivors</span><span class="slider-val" id="survVal">4</span></div>
+          <input type="range" id="numSurvivors" min="2" max="8" value="4">
+        </div>
+        <div class="slider-group">
+          <div class="slider-label"><span>Urgency Weight β</span><span class="slider-val" id="urgVal">0.7</span></div>
+          <input type="range" id="urgWeight" min="1" max="10" value="7">
+        </div>
+        <div class="slider-group">
+          <div class="slider-label"><span>Explore/Exploit</span><span class="slider-val" id="expVal">0.5</span></div>
+          <input type="range" id="exploreRate" min="1" max="10" value="5">
+        </div>
+        <div class="slider-group">
+          <div class="slider-label"><span>Sim Speed</span><span class="slider-val" id="spdVal">1.0×</span></div>
+          <input type="range" id="simSpeed" min="1" max="10" value="4">
+        </div>
+        <div class="btn-group">
+          <button class="ctrl-btn" id="pauseBtn" onclick="togglePause()">⏸ Pause</button>
+          <button class="ctrl-btn" onclick="resetSim()">↺ Reset Simulation</button>
+          <button class="ctrl-btn" onclick="generateTerrain(); startSim()">🗺 New Terrain</button>
+          <button class="ctrl-btn danger" onclick="triggerReroute()">⚡ Force Re-route</button>
+        </div>
+      </div>
+
+      <!-- METRICS -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <div class="icon icon-green">📊</div> Live Metrics
+        </div>
+        <div class="metric-grid">
+          <div class="metric-item">
+            <div class="metric-label">Path Length</div>
+            <div class="metric-val blue" id="mPathLen">—</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-label">Safety Score</div>
+            <div class="metric-val green" id="mSafety">—</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-label">Time (s)</div>
+            <div class="metric-val" id="mTime">0.0</div>
+          </div>
+          <div class="metric-item">
+            <div class="metric-label">Nodes</div>
+            <div class="metric-val orange" id="mNodes">0</div>
+          </div>
+        </div>
+        <div class="target-display">
+          <div class="target-label">▶ CURRENT TARGET</div>
+          <div class="target-name" id="mTarget">—</div>
+        </div>
+      </div>
+
+      <!-- MINI MAP -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <div class="icon icon-purple">🗺</div> Overview Map
+        </div>
+        <canvas id="miniMap" height="120"></canvas>
+      </div>
+
+      <!-- LEGEND -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <div class="icon icon-blue">🏷</div> Legend
+        </div>
+        <div class="legend">
+          <div class="legend-item"><div class="legend-dot" style="background:#2563EB"></div> Safe Zone / Waypoint</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#DC2626"></div> Obstacle / Hazard</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#16A34A"></div> Optimal Path</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#EA580C"></div> Exploration Node</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#7C3AED"></div> Survivor Target</div>
+          <div class="legend-item"><div class="legend-dot" style="background:#F59E0B"></div> Tree Branch</div>
+        </div>
+      </div>
+
+      <!-- LOG -->
+      <div class="panel-card">
+        <div class="panel-title">
+          <div class="icon icon-blue">📋</div> System Log
+        </div>
+        <div class="log-box" id="sysLog">
+          <div class="log-entry">UGAST* engine initializing...</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ============ EXPLAIN ============ -->
+<section id="explain-section">
+  <div class="center-text">
+    <div class="section-label">// HOW IT WORKS</div>
+    <div class="section-title">Algorithm Breakdown</div>
+    <p class="section-desc">Six adaptive stages working in concert to find optimal rescue paths</p>
+  </div>
+
+  <div class="explain-grid">
+    <div class="explain-card" style="--accent-color:#2563EB">
+      <div class="explain-icon">🌳</div>
+      <h3>Adaptive Tree Growth</h3>
+      <p>The tree expands with variable step lengths — shorter near obstacles, longer in open space — guided by local hazard density.</p>
+      <div class="explain-eq">L(i) = (Δmax/Ω)(1−i/Imax)·exp(ζρ)</div>
+    </div>
+    <div class="explain-card" style="--accent-color:#7C3AED">
+      <div class="explain-icon">🚨</div>
+      <h3>Urgency Prioritization</h3>
+      <p>Critical survivors are weighted highest. The algorithm biases sampling toward the most urgent target, reducing rescue time.</p>
+      <div class="explain-eq">J(g) ∈ {4, 3, 2, 1}</div>
+    </div>
+    <div class="explain-card" style="--accent-color:#DC2626">
+      <div class="explain-icon">⚡</div>
+      <h3>Potential Field Forces</h3>
+      <p>Obstacles generate repulsive fields. Survivors generate attractive fields. The UAV navigates the resulting force landscape.</p>
+      <div class="explain-eq">F = −∇U(p)</div>
+    </div>
+    <div class="explain-card" style="--accent-color:#16A34A">
+      <div class="explain-icon">📈</div>
+      <h3>Cost-Aware Pathfinding</h3>
+      <p>Every edge is scored by distance, safety probability, and exposure risk. Only lowest-cost branches survive pruning.</p>
+      <div class="explain-eq">Γ = αL·d + αS·(1−P) + αE·Ψ</div>
+    </div>
+    <div class="explain-card" style="--accent-color:#EA580C">
+      <div class="explain-icon">🔄</div>
+      <h3>Live Re-routing</h3>
+      <p>When the environment changes — new obstacles, moving survivors — the algorithm instantly invalidates stale branches and replans.</p>
+      <div class="explain-eq">ΔEnv → tree prune → resample</div>
+    </div>
+    <div class="explain-card" style="--accent-color:#0891B2">
+      <div class="explain-icon">🛰</div>
+      <h3>Multi-target Sequencing</h3>
+      <p>After rescuing one survivor, UGAST* immediately re-optimizes for the next highest-urgency target without full restart.</p>
+      <div class="explain-eq">argmax J(g) → next mission</div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  UGAST* — Urgency-Guided Adaptive Sampling Tree &nbsp;|&nbsp; Research Demo Build 2.4.1 &nbsp;|&nbsp; © 2025 UAV-AI Lab
+</footer>
+
+<!-- TOOLTIP -->
+<div id="tooltip"></div>
+
+<script>
+// ================================================================
+//  UGAST* SIMULATION ENGINE
+// ================================================================
+
+const canvas = document.getElementById('mainCanvas');
+const ctx = canvas.getContext('2d');
+const miniMapCanvas = document.getElementById('miniMap');
+const mmCtx = miniMapCanvas.getContext('2d');
+const tooltip = document.getElementById('tooltip');
+
+let W, H, CELL, COLS, ROWS;
+let paused = false;
+let simRunning = false;
+let simTime = 0;
+let lastTime = 0;
+let animId;
+let phase = 0; // 0=idle,1=sampling,2=urgency,3=potential,4=path,5=reroute
+let phaseTimer = 0;
+let nodesExplored = 0;
+let rerouteCount = 0;
+
+// World state
+let obstacles = [];
+let safeZones = [];
+let survivors = [];
+let tree = [];       // {x,y,px,py,cost,age}
+let bestPath = [];
+let particles = [];
+let forceVectors = [];
+let pathProgress = 0;
+let pathDrawn = false;
+let droneX, droneY;
+let targetIdx = 0;
+let rescuedCount = 0;
+
+// Params
+let obsPercent = 0.35;
+let numSurvivors = 4;
+let urgWeight = 0.7;
+let exploreRate = 0.5;
+let simSpeed = 1.0;
+
+const URGENCY_LABELS = ['Stable', 'Injured', 'Critical', 'Critical+'];
+const URGENCY_COLORS = ['#16A34A', '#D97706', '#DC2626', '#7C3AED'];
+const URGENCY_VALS   = [1, 2, 3, 4];
+
+// ─── INIT ───────────────────────────────────────────────────────
+function resize() {
+  const container = canvas.parentElement;
+  W = container.clientWidth;
+  H = Math.min(W * 0.62, 560);
+  canvas.width = W;
+  canvas.height = H;
+  CELL = 32;
+  COLS = Math.floor(W / CELL);
+  ROWS = Math.floor(H / CELL);
+  miniMapCanvas.width = miniMapCanvas.parentElement.clientWidth - 28;
+}
+
+// ─── TERRAIN GENERATION ─────────────────────────────────────────
+function generateTerrain() {
+  obstacles = [];
+  safeZones = [];
+  survivors = [];
+  tree = [];
+  bestPath = [];
+  particles = [];
+  forceVectors = [];
+  pathProgress = 0;
+  pathDrawn = false;
+  nodesExplored = 0;
+  rerouteCount = 0;
+  phase = 0;
+  simTime = 0;
+  phaseTimer = 0;
+  targetIdx = 0;
+  rescuedCount = 0;
+
+  // Obstacle clusters
+  const numClusters = Math.floor(obsPercent * 8);
+  for (let c = 0; c < numClusters; c++) {
+    const cx = rand(2, COLS-2);
+    const cy = rand(2, ROWS-2);
+    const size = rand(1, 3);
+    for (let dx = -size; dx <= size; dx++) {
+      for (let dy = -size; dy <= size; dy++) {
+        if (Math.random() < 0.6) {
+          const ox = cx + dx, oy = cy + dy;
+          if (ox > 0 && ox < COLS-1 && oy > 0 && oy < ROWS-1) {
+            if (!obstacles.find(o => o.gx===ox && o.gy===oy))
+              obstacles.push({gx:ox, gy:oy, x:ox*CELL+CELL/2, y:oy*CELL+CELL/2, alpha:0});
+          }
+        }
+      }
+    }
+  }
+
+  // Safe zones (not on obstacles)
+  for (let i = 0; i < 6; i++) {
+    let gx, gy, tries = 0;
+    do { gx = rand(1,COLS-1); gy = rand(1,ROWS-1); tries++; }
+    while (isObstacle(gx,gy) && tries < 50);
+    safeZones.push({gx, gy, x:gx*CELL+CELL/2, y:gy*CELL+CELL/2, alpha:0});
+  }
+
+  // Survivors
+  const n = parseInt(document.getElementById('numSurvivors').value);
+  for (let i = 0; i < n; i++) {
+    let gx, gy, tries = 0;
+    do { gx = rand(1,COLS-1); gy = rand(1,ROWS-1); tries++; }
+    while ((isObstacle(gx,gy) || survivors.find(s=>s.gx===gx&&s.gy===gy)) && tries < 100);
+    const urg = Math.floor(Math.random()*4);
+    survivors.push({
+      gx, gy, x:gx*CELL+CELL/2, y:gy*CELL+CELL/2,
+      urgency: urg,
+      label: URGENCY_LABELS[urg],
+      color: URGENCY_COLORS[urg],
+      pulse: Math.random()*Math.PI*2,
+      rescued: false,
+      alpha: 0
+    });
+  }
+
+  // Sort survivors by urgency desc
+  survivors.sort((a,b) => b.urgency - a.urgency);
+
+  // Drone start (top-left area)
+  let sg, tries2 = 0;
+  do { sg = {gx:rand(1,3), gy:rand(1,3)}; tries2++; }
+  while (isObstacle(sg.gx, sg.gy) && tries2 < 30);
+  droneX = sg.gx*CELL+CELL/2;
+  droneY = sg.gy*CELL+CELL/2;
+
+  updateMetrics();
+  drawMiniMap();
+  setPhase(0);
+  log('New terrain generated', 'info');
+  log(`${obstacles.length} obstacles | ${n} survivors`, 'info');
+}
+
+function isObstacle(gx, gy) {
+  return obstacles.some(o => o.gx===gx && o.gy===gy);
+}
+
+// ─── SIMULATION CORE ────────────────────────────────────────────
+function startSim() {
+  if (animId) cancelAnimationFrame(animId);
+  paused = false;
+  simRunning = true;
+  document.getElementById('pauseBtn').textContent = '⏸ Pause';
+  lastTime = performance.now();
+  phase = 1;
+  setPhase(1);
+  log('Simulation started', 'success');
+  loop(lastTime);
+}
+
+function loop(ts) {
+  animId = requestAnimationFrame(loop);
+  if (paused) return;
+
+  const dt = Math.min((ts - lastTime) / 1000, 0.05) * simSpeed;
+  lastTime = ts;
+  simTime += dt;
+
+  phaseTimer += dt;
+
+  // Phase transitions
+  switch(phase) {
+    case 1: // sampling
+      expandTree(dt);
+      if (phaseTimer > 3.5 / simSpeed) { setPhase(2); log('Urgency bias activated', 'warn'); }
+      break;
+    case 2: // urgency bias
+      expandTreeUrgencyBias(dt);
+      if (phaseTimer > 3.5 / simSpeed) { setPhase(3); log('Potential fields engaged', 'info'); }
+      break;
+    case 3: // potential fields
+      expandWithPotential(dt);
+      if (phaseTimer > 3 / simSpeed) { setPhase(4); computeBestPath(); log('Path computed', 'success'); }
+      break;
+    case 4: // path
+      if (!pathDrawn) {
+        pathProgress = Math.min(pathProgress + dt * 120 * simSpeed, 1);
+        if (pathProgress >= 1) { pathDrawn = true; log('Optimal path drawn ✓', 'success'); }
+      }
+      if (phaseTimer > 5 / simSpeed && rerouteCount < 2) { triggerReroute(); }
+      break;
+    case 5: // reroute
+      expandTreeUrgencyBias(dt);
+      if (phaseTimer > 2.5 / simSpeed) {
+        computeBestPath();
+        setPhase(4);
+        log('Re-routing complete ✓', 'success');
+      }
+      break;
+  }
+
+  // Update particles
+  updateParticles(dt);
+  // Spawn particles along path
+  if (phase === 4 && pathDrawn && Math.random() < 0.3)
+    spawnPathParticle();
+
+  updateSurvivorPulse(dt);
+  updateForceVectors(dt);
+  updateMetrics();
+
+  draw();
+  drawMiniMap();
+}
+
+// ─── TREE EXPANSION ─────────────────────────────────────────────
+function expandTree(dt) {
+  const rate = 8 * simSpeed;
+  for (let i = 0; i < rate; i++) {
+    if (tree.length > 800) break;
+    let px, py, parent;
+    if (tree.length === 0) {
+      px = droneX; py = droneY;
+      parent = null;
+    } else {
+      parent = tree[Math.floor(Math.random() * tree.length)];
+      px = parent.x; py = parent.y;
+    }
+    // Sample random direction
+    const angle = Math.random() * Math.PI * 2;
+    const hazard = localHazard(px, py);
+    const Lmax = CELL * 2.5;
+    const Omega = 1.5;
+    const zeta = 1.2;
+    const stepLen = (Lmax / Omega) * Math.exp(-zeta * hazard) * (0.5 + Math.random() * 0.5);
+    const nx = px + Math.cos(angle) * stepLen;
+    const ny = py + Math.sin(angle) * stepLen;
+    if (nx < 0 || nx > W || ny < 0 || ny > H) continue;
+    if (hitsObstacle(px, py, nx, ny)) continue;
+    const cost = parent ? parent.cost + stepLen * (1 + hazard) : 0;
+    tree.push({x:nx, y:ny, px, py, cost, age:0, alpha:0});
+    nodesExplored++;
+  }
+}
+
+function expandTreeUrgencyBias(dt) {
+  const rate = 8 * simSpeed;
+  const target = survivors[targetIdx < survivors.length ? targetIdx : 0];
+  if (!target) return;
+  for (let i = 0; i < rate; i++) {
+    if (tree.length > 1200) continue;
+    const parent = tree.length === 0 ? {x:droneX,y:droneY,cost:0} :
+      tree[Math.floor(Math.random() * Math.min(tree.length, 80))];
+    const px = parent.x, py = parent.y;
+    // Bias toward target
+    const bias = urgWeight * 0.8;
+    const toTargetAngle = Math.atan2(target.y-py, target.x-px);
+    const randAngle = Math.random() * Math.PI * 2;
+    const angle = Math.random() < bias ? toTargetAngle + (Math.random()-0.5)*0.8 : randAngle;
+    const hazard = localHazard(px, py);
+    const stepLen = CELL * (1.2 + Math.random()) * Math.exp(-0.8 * hazard);
+    const nx = px + Math.cos(angle) * stepLen;
+    const ny = py + Math.sin(angle) * stepLen;
+    if (nx < 0 || nx > W || ny < 0 || ny > H) continue;
+    if (hitsObstacle(px, py, nx, ny)) continue;
+    const cost = parent.cost + stepLen * (1 + hazard * 2) - target.urgency * urgWeight * 5;
+    tree.push({x:nx, y:ny, px, py, cost, age:0, alpha:0});
+    nodesExplored++;
+  }
+}
+
+function expandWithPotential(dt) {
+  const rate = 6 * simSpeed;
+  const target = survivors[targetIdx < survivors.length ? targetIdx : 0];
+  if (!target) return;
+  for (let i = 0; i < rate; i++) {
+    if (tree.length > 1500) continue;
+    const parent = tree.length===0 ? {x:droneX,y:droneY,cost:0} :
+      tree[Math.floor(Math.random() * Math.min(tree.length, 100))];
+    const px = parent.x, py = parent.y;
+    // Potential field: attraction to target + repulsion from obstacles
+    let fx = target.x - px, fy = target.y - py;
+    const dist = Math.sqrt(fx*fx+fy*fy);
+    if (dist > 0) { fx /= dist; fy /= dist; }
+    for (const obs of obstacles) {
+      const dx = px - obs.x, dy = py - obs.y;
+      const d = Math.sqrt(dx*dx+dy*dy);
+      if (d < CELL*3 && d > 0) {
+        fx += (dx/d) * (CELL*3/d) * 0.8;
+        fy += (dy/d) * (CELL*3/d) * 0.8;
+      }
+    }
+    const angle = Math.atan2(fy, fx) + (Math.random()-0.5)*1.2;
+    const hazard = localHazard(px, py);
+    const stepLen = CELL * (1 + Math.random()) * Math.exp(-hazard);
+    const nx = px + Math.cos(angle) * stepLen;
+    const ny = py + Math.sin(angle) * stepLen;
+    if (nx < 0 || nx > W || ny < 0 || ny > H) continue;
+    if (hitsObstacle(px, py, nx, ny)) continue;
+    const cost = parent.cost + stepLen * (1 + hazard * 3);
+    tree.push({x:nx, y:ny, px, py, cost, age:0, alpha:0});
+    nodesExplored++;
+  }
+}
+
+function localHazard(x, y) {
+  let hazard = 0;
+  for (const obs of obstacles) {
+    const d = Math.sqrt((x-obs.x)**2+(y-obs.y)**2);
+    if (d < CELL*3) hazard += 1 / (1 + d/CELL);
+  }
+  return Math.min(hazard, 2);
+}
+
+function hitsObstacle(x1, y1, x2, y2) {
+  const steps = 8;
+  for (let t = 0; t <= 1; t += 1/steps) {
+    const x = x1 + (x2-x1)*t;
+    const y = y1 + (y2-y1)*t;
+    const gx = Math.floor(x/CELL), gy = Math.floor(y/CELL);
+    if (obstacles.some(o => Math.abs(o.gx-gx)<=1 && Math.abs(o.gy-gy)<=1)) {
+      const nearest = obstacles.find(o => Math.sqrt((o.x-x)**2+(o.y-y)**2) < CELL*0.85);
+      if (nearest) return true;
+    }
+  }
+  return false;
+}
+
+// ─── PATH COMPUTATION ───────────────────────────────────────────
+function computeBestPath() {
+  if (!survivors.length || !tree.length) return;
+  const target = survivors[targetIdx < survivors.length ? targetIdx : 0];
+  // Find node closest to target
+  let best = null, bestD = Infinity;
+  for (const node of tree) {
+    const d = Math.sqrt((node.x-target.x)**2+(node.y-target.y)**2);
+    const score = d + node.cost * 0.1;
+    if (score < bestD) { bestD = score; best = node; }
+  }
+  // Trace back to root
+  bestPath = [];
+  if (!best) return;
+  bestPath.push({x:target.x, y:target.y});
+  bestPath.push({x:best.x, y:best.y});
+  // Walk up tree
+  let cur = best;
+  let maxSteps = 500;
+  while (cur.px !== undefined && maxSteps-- > 0) {
+    const parent = tree.find(n => Math.abs(n.x-cur.px)<1 && Math.abs(n.y-cur.py)<1);
+    if (!parent) break;
+    bestPath.push({x:parent.x, y:parent.y});
+    cur = parent;
+  }
+  bestPath.push({x:droneX, y:droneY});
+  bestPath.reverse();
+  pathProgress = 0;
+  pathDrawn = false;
+
+  // Update metrics
+  let len = 0;
+  for (let i = 1; i < bestPath.length; i++) {
+    len += Math.sqrt((bestPath[i].x-bestPath[i-1].x)**2+(bestPath[i].y-bestPath[i-1].y)**2);
+  }
+  document.getElementById('mPathLen').textContent = (len/10).toFixed(1)+'m';
+  document.getElementById('mTarget').textContent = target.label + ' S#' + (targetIdx+1);
+}
+
+// ─── REROUTE ────────────────────────────────────────────────────
+function triggerReroute() {
+  rerouteCount++;
+  log('⚡ Environment changed! Re-routing...', 'warn');
+  // Add a new obstacle near path
+  if (bestPath.length > 2) {
+    const mid = bestPath[Math.floor(bestPath.length/2)];
+    const gx = Math.floor(mid.x/CELL) + (Math.random()>0.5?1:-1);
+    const gy = Math.floor(mid.y/CELL) + (Math.random()>0.5?1:-1);
+    if (gx>0 && gx<COLS-1 && gy>0 && gy<ROWS-1 && !isObstacle(gx,gy)) {
+      obstacles.push({gx, gy, x:gx*CELL+CELL/2, y:gy*CELL+CELL/2, alpha:0, fresh:true});
+    }
+  }
+  // Prune tree branches near new obstacle
+  const lastObs = obstacles[obstacles.length-1];
+  tree = tree.filter(n => {
+    const d = Math.sqrt((n.x-lastObs.x)**2+(n.y-lastObs.y)**2);
+    return d > CELL*2;
+  });
+  pathDrawn = false;
+  bestPath = [];
+  setPhase(5);
+}
+
+// ─── PARTICLES ──────────────────────────────────────────────────
+function spawnPathParticle() {
+  if (!bestPath.length) return;
+  const idx = Math.floor(Math.random() * (bestPath.length-1));
+  const p = bestPath[idx];
+  particles.push({
+    x: p.x + (Math.random()-0.5)*4,
+    y: p.y + (Math.random()-0.5)*4,
+    vx: (Math.random()-0.5)*15,
+    vy: (Math.random()-0.5)*15,
+    life: 1, maxLife: 1,
+    size: 2 + Math.random()*2,
+    color: '#16A34A'
+  });
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length-1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt * 1.2;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  // Spawn ambient particles
+  if (Math.random() < 0.15 * simSpeed && simRunning) {
+    const sz = safeZones[Math.floor(Math.random()*safeZones.length)];
+    if (sz) particles.push({
+      x:sz.x, y:sz.y,
+      vx:(Math.random()-0.5)*20, vy:(Math.random()-0.5)*20,
+      life:1, maxLife:1, size:1.5, color:'#93C5FD'
+    });
+  }
+}
+
+function updateSurvivorPulse(dt) {
+  for (const s of survivors) s.pulse += dt * (2 + s.urgency);
+}
+
+function updateForceVectors(dt) {
+  if (phase !== 3 && phase !== 4) { forceVectors = []; return; }
+  if (forceVectors.length < 30 && Math.random() < 0.3) {
+    const x = Math.random()*W, y = Math.random()*H;
+    if (!obstacles.some(o=>Math.sqrt((o.x-x)**2+(o.y-y)**2)<CELL)) {
+      const target = survivors[targetIdx<survivors.length?targetIdx:0];
+      let fx=0,fy=0;
+      if (target) {
+        const dx=target.x-x,dy=target.y-y;
+        const d=Math.sqrt(dx*dx+dy*dy)+1;
+        fx+=dx/d*0.8; fy+=dy/d*0.8;
+      }
+      for (const obs of obstacles) {
+        const dx=x-obs.x,dy=y-obs.y;
+        const d=Math.sqrt(dx*dx+dy*dy)+1;
+        if (d<CELL*4){fx+=dx/d*1.5*(CELL*4/d);fy+=dy/d*1.5*(CELL*4/d);}
+      }
+      const len=Math.sqrt(fx*fx+fy*fy)+0.01;
+      forceVectors.push({x,y,fx:fx/len,fy:fy/len,life:1,maxLife:1});
+    }
+  }
+  for (let i=forceVectors.length-1;i>=0;i--) {
+    forceVectors[i].life -= dt*0.4;
+    if (forceVectors[i].life<=0) forceVectors.splice(i,1);
+  }
+}
+
+// ─── DRAW ───────────────────────────────────────────────────────
+function draw() {
+  ctx.clearRect(0,0,W,H);
+
+  // Background grid
+  drawGrid();
+
+  // Safe zones
+  for (const sz of safeZones) {
+    if (sz.alpha < 1) sz.alpha = Math.min(sz.alpha + 0.04, 1);
+    ctx.save();
+    ctx.globalAlpha = sz.alpha * 0.4;
+    ctx.fillStyle = '#DBEAFE';
+    ctx.beginPath();
+    ctx.arc(sz.x, sz.y, CELL*0.75, 0, Math.PI*2);
+    ctx.fill();
+    ctx.globalAlpha = sz.alpha;
+    ctx.strokeStyle = '#2563EB';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3,3]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Icon
+    ctx.fillStyle = '#2563EB';
+    ctx.font = `${CELL*0.45}px sans-serif`;
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    ctx.globalAlpha = sz.alpha;
+    ctx.fillText('◉', sz.x, sz.y);
+    ctx.restore();
+  }
+
+  // Force vectors
+  for (const fv of forceVectors) {
+    ctx.save();
+    ctx.globalAlpha = fv.life * 0.35;
+    const len = CELL*0.9;
+    const ex = fv.x + fv.fx*len, ey = fv.y + fv.fy*len;
+    ctx.strokeStyle = fv.fx < 0.3 ? '#DC2626' : '#16A34A';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(fv.x,fv.y);
+    ctx.lineTo(ex,ey);
+    // Arrow head
+    const angle = Math.atan2(fv.fy,fv.fx);
+    ctx.lineTo(ex-6*Math.cos(angle-0.4), ey-6*Math.sin(angle-0.4));
+    ctx.moveTo(ex,ey);
+    ctx.lineTo(ex-6*Math.cos(angle+0.4), ey-6*Math.sin(angle+0.4));
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Tree branches
+  ctx.save();
+  for (const node of tree) {
+    if (node.alpha < 1) node.alpha = Math.min(node.alpha+0.08,1);
+    if (node.px === undefined) continue;
+    const isOnPath = bestPath.some(p=>Math.abs(p.x-node.x)<2&&Math.abs(p.y-node.y)<2);
+    ctx.globalAlpha = node.alpha * (isOnPath ? 0 : 0.28);
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(node.px, node.py);
+    ctx.lineTo(node.x, node.y);
+    ctx.stroke();
+  }
+  // Tree nodes
+  for (const node of tree) {
+    const isOnPath = bestPath.some(p=>Math.abs(p.x-node.x)<2&&Math.abs(p.y-node.y)<2);
+    ctx.globalAlpha = node.alpha * (isOnPath ? 0 : 0.5);
+    ctx.fillStyle = '#EA580C';
+    ctx.beginPath();
+    ctx.arc(node.x, node.y, 2, 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Best path
+  if (bestPath.length > 1) {
+    ctx.save();
+    const totalPts = bestPath.length;
+    const drawTo = Math.floor(pathProgress * totalPts);
+    // Glow
+    ctx.shadowColor = '#16A34A';
+    ctx.shadowBlur = 10;
+    ctx.strokeStyle = '#16A34A';
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bestPath[0].x, bestPath[0].y);
+    for (let i=1; i<Math.min(drawTo+1,totalPts); i++) {
+      ctx.lineTo(bestPath[i].x, bestPath[i].y);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    // Dashed overlay
+    ctx.globalAlpha = 0.4;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([6,6]);
+    ctx.beginPath();
+    ctx.moveTo(bestPath[0].x, bestPath[0].y);
+    for (let i=1; i<Math.min(drawTo+1,totalPts); i++) ctx.lineTo(bestPath[i].x, bestPath[i].y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  // Obstacles
+  for (const obs of obstacles) {
+    if (obs.alpha < 1) obs.alpha = Math.min(obs.alpha+0.05,1);
+    ctx.save();
+    ctx.globalAlpha = obs.alpha;
+    // Shadow
+    ctx.shadowColor = 'rgba(220,38,38,0.3)';
+    ctx.shadowBlur = 8;
+    const s = CELL*0.82;
+    const x0 = obs.x - s/2, y0 = obs.y - s/2;
+    ctx.fillStyle = obs.fresh ? '#DC2626' : '#EF4444';
+    roundRect(ctx, x0, y0, s, s, 5);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+    roundRect(ctx, x0+2, y0+2, s-4, 6, 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.font = `${CELL*0.38}px sans-serif`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('✕', obs.x, obs.y);
+    ctx.restore();
+  }
+
+  // Survivors
+  for (let i=0; i<survivors.length; i++) {
+    const s = survivors[i];
+    if (s.rescued) continue;
+    if (s.alpha < 1) s.alpha = Math.min(s.alpha+0.04,1);
+    ctx.save();
+    ctx.globalAlpha = s.alpha;
+    // Pulse ring
+    const pr = (Math.sin(s.pulse)*0.5+0.5);
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = s.alpha * (1-pr) * 0.6;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, CELL*0.5 + pr*CELL*0.9, 0, Math.PI*2);
+    ctx.stroke();
+    // Main circle
+    ctx.globalAlpha = s.alpha;
+    ctx.fillStyle = s.color;
+    ctx.shadowColor = s.color;
+    ctx.shadowBlur = i===targetIdx ? 16 : 0;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, CELL*0.45, 0, Math.PI*2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    // Icon
+    ctx.fillStyle = 'white';
+    ctx.font = `bold ${CELL*0.36}px sans-serif`;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.fillText('🧑', s.x, s.y);
+    // Label
+    ctx.fillStyle = s.color;
+    ctx.font = `bold ${CELL*0.28}px ${getComputedStyle(document.body).getPropertyValue('--font-mono')}`;
+    ctx.textAlign='center';
+    ctx.fillText(s.label, s.x, s.y + CELL*0.65);
+    if (i===targetIdx) {
+      ctx.fillStyle = s.color;
+      ctx.font = `bold ${CELL*0.22}px sans-serif`;
+      ctx.fillText('▼ TARGET', s.x, s.y - CELL*0.65);
+    }
+    ctx.restore();
+  }
+
+  // Drone
+  drawDrone(droneX, droneY);
+
+  // Particles
+  for (const p of particles) {
+    ctx.save();
+    ctx.globalAlpha = p.life/p.maxLife * 0.7;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size*(p.life/p.maxLife), 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  document.getElementById('mTime').textContent = simTime.toFixed(1);
+  document.getElementById('mNodes').textContent = nodesExplored;
+}
+
+function drawGrid() {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+  ctx.lineWidth = 0.5;
+  for (let x=0; x<=W; x+=CELL) {
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke();
+  }
+  for (let y=0; y<=H; y+=CELL) {
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawDrone(x, y) {
+  ctx.save();
+  // Glow
+  ctx.shadowColor = '#2563EB';
+  ctx.shadowBlur = 20;
+  // Body
+  const s = CELL*0.55;
+  ctx.fillStyle = '#1E40AF';
+  ctx.beginPath();
+  ctx.arc(x, y, s*0.5, 0, Math.PI*2);
+  ctx.fill();
+  // Arms
+  ctx.strokeStyle = '#3B82F6';
+  ctx.lineWidth = 2;
+  const arms = 4;
+  for (let i=0; i<arms; i++) {
+    const angle = (i/arms)*Math.PI*2 + simTime*2;
+    const ex = x+Math.cos(angle)*s;
+    const ey = y+Math.sin(angle)*s;
+    ctx.beginPath();
+    ctx.moveTo(x,y);
+    ctx.lineTo(ex,ey);
+    ctx.stroke();
+    // Rotor
+    ctx.fillStyle = '#93C5FD';
+    ctx.beginPath();
+    ctx.arc(ex,ey,4,0,Math.PI*2);
+    ctx.fill();
+  }
+  // Label
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'white';
+  ctx.font = `bold 9px monospace`;
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.fillText('UAV', x, y);
+  ctx.restore();
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.lineTo(x+w-r,y);
+  ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r);
+  ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h);
+  ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r);
+  ctx.quadraticCurveTo(x,y,x+r,y);
+  ctx.closePath();
+}
+
+// ─── MINI MAP ───────────────────────────────────────────────────
+function drawMiniMap() {
+  const mW = miniMapCanvas.width, mH = miniMapCanvas.height;
+  if (!W || !H) return;
+  const sx = mW/W, sy = mH/H;
+  mmCtx.clearRect(0,0,mW,mH);
+  mmCtx.fillStyle='#F1F5F9';
+  mmCtx.fillRect(0,0,mW,mH);
+  // Obstacles
+  mmCtx.fillStyle='#EF4444';
+  for (const o of obstacles) mmCtx.fillRect(o.x*sx-2,o.y*sy-2,4,4);
+  // Safe zones
+  mmCtx.fillStyle='#3B82F6';
+  for (const z of safeZones) {
+    mmCtx.beginPath();
+    mmCtx.arc(z.x*sx,z.y*sy,3,0,Math.PI*2);
+    mmCtx.fill();
+  }
+  // Path
+  if (bestPath.length>1) {
+    mmCtx.strokeStyle='#16A34A';
+    mmCtx.lineWidth=2;
+    mmCtx.beginPath();
+    mmCtx.moveTo(bestPath[0].x*sx,bestPath[0].y*sy);
+    for (const p of bestPath) mmCtx.lineTo(p.x*sx,p.y*sy);
+    mmCtx.stroke();
+  }
+  // Survivors
+  for (const s of survivors) {
+    if (s.rescued) continue;
+    mmCtx.fillStyle=s.color;
+    mmCtx.beginPath();
+    mmCtx.arc(s.x*sx,s.y*sy,4,0,Math.PI*2);
+    mmCtx.fill();
+  }
+  // Drone
+  mmCtx.fillStyle='#1E40AF';
+  mmCtx.beginPath();
+  mmCtx.arc(droneX*sx,droneY*sy,4,0,Math.PI*2);
+  mmCtx.fill();
+}
+
+// ─── PHASES ─────────────────────────────────────────────────────
+const phaseNames = ['IDLE','SAMPLING','URGENCY BIAS','POTENTIAL FIELDS','PATH FOUND','RE-ROUTING'];
+const phaseClasses = ['','sampling','sampling','pathfinding','complete','rerouting'];
+const stepNames = ['sp0','sp1','sp2','sp3','sp4','sp5'];
+
+function setPhase(p) {
+  phase = p;
+  phaseTimer = 0;
+  const badge = document.getElementById('phaseBadge');
+  badge.textContent = phaseNames[p] || 'IDLE';
+  badge.className = 'phase-badge ' + (phaseClasses[p]||'');
+  for (let i=0; i<6; i++) {
+    const el = document.getElementById('sp'+i);
+    if (!el) continue;
+    el.classList.remove('active','done');
+    if (i < p) el.classList.add('done');
+    if (i === p-1 && p>0) el.classList.add('active');
+  }
+}
+
+// ─── METRICS ────────────────────────────────────────────────────
+function updateMetrics() {
+  const safe = Math.max(0, 100 - obstacles.length*1.5 - localHazard(droneX,droneY)*10).toFixed(0);
+  document.getElementById('mSafety').textContent = safe+'%';
+}
+
+// ─── CONTROLS ───────────────────────────────────────────────────
+function togglePause() {
+  paused = !paused;
+  document.getElementById('pauseBtn').textContent = paused ? '▶ Resume' : '⏸ Pause';
+  document.getElementById('pauseBtn').classList.toggle('active-btn', paused);
+}
+
+function resetSim() {
+  paused = false;
+  simRunning = false;
+  if (animId) cancelAnimationFrame(animId);
+  generateTerrain();
+  ctx.clearRect(0,0,W,H);
+  log('Simulation reset', 'warn');
+  drawGrid();
+}
+
+// ─── SLIDER LISTENERS ───────────────────────────────────────────
+document.getElementById('obsDensity').addEventListener('input', function() {
+  obsPercent = this.value/100;
+  document.getElementById('obsVal').textContent = this.value+'%';
+});
+document.getElementById('numSurvivors').addEventListener('input', function() {
+  numSurvivors = parseInt(this.value);
+  document.getElementById('survVal').textContent = this.value;
+});
+document.getElementById('urgWeight').addEventListener('input', function() {
+  urgWeight = this.value/10;
+  document.getElementById('urgVal').textContent = urgWeight.toFixed(1);
+});
+document.getElementById('exploreRate').addEventListener('input', function() {
+  exploreRate = this.value/10;
+  document.getElementById('expVal').textContent = exploreRate.toFixed(1);
+});
+document.getElementById('simSpeed').addEventListener('input', function() {
+  simSpeed = this.value/4;
+  document.getElementById('spdVal').textContent = simSpeed.toFixed(1)+'×';
+});
+
+// ─── CANVAS INTERACTION ─────────────────────────────────────────
+canvas.addEventListener('click', function(e) {
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (W/rect.width);
+  const my = (e.clientY - rect.top) * (H/rect.height);
+  const gx = Math.floor(mx/CELL), gy = Math.floor(my/CELL);
+  if (!isObstacle(gx,gy) && gx>0 && gx<COLS-1 && gy>0 && gy<ROWS-1) {
+    obstacles.push({gx, gy, x:gx*CELL+CELL/2, y:gy*CELL+CELL/2, alpha:0, fresh:true});
+    log(`Manual obstacle @ (${gx},${gy})`, 'warn');
+    if (simRunning) triggerReroute();
+  }
+});
+
+// Tooltip on hover
+canvas.addEventListener('mousemove', function(e) {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  const wx = mx*(W/rect.width), wy = my*(H/rect.height);
+
+  let content = null;
+  // Check survivors
+  for (const s of survivors) {
+    if (Math.sqrt((s.x-wx)**2+(s.y-wy)**2) < CELL*0.6) {
+      content = `<b>${s.label} Survivor</b><br>Urgency J(g) = ${URGENCY_VALS[s.urgency]}<br>Priority: ${['LOW','MED','HIGH','CRITICAL'][s.urgency]}<div class="eq">J(g) ∈ {4,3,2,1}</div>`;
+      break;
+    }
+  }
+  // Check obstacles
+  for (const o of obstacles) {
+    if (Math.sqrt((o.x-wx)**2+(o.y-wy)**2) < CELL*0.6) {
+      const h = localHazard(o.x, o.y).toFixed(2);
+      content = `<b>Hazard Zone</b><br>ρ_hazard = ${h}<br>Step length reduced<div class="eq">L(i) = (Δmax/Ω)·exp(ζρ)</div>`;
+      break;
+    }
+  }
+  // Check path nodes
+  for (const p of bestPath) {
+    if (Math.sqrt((p.x-wx)**2+(p.y-wy)**2) < 8) {
+      content = `<b>Optimal Path Node</b><br>Cost Γ = αL·d + αS·(1−P) + αE·Ψ<div class="eq">F = −∇U(p)</div>`;
+      break;
+    }
+  }
+
+  if (content) {
+    tooltip.innerHTML = content;
+    tooltip.style.left = (e.clientX+12)+'px';
+    tooltip.style.top  = (e.clientY-10)+'px';
+    tooltip.classList.add('show');
+  } else {
+    tooltip.classList.remove('show');
+  }
+});
+canvas.addEventListener('mouseleave', () => tooltip.classList.remove('show'));
+
+// ─── LOG ────────────────────────────────────────────────────────
+function log(msg, type='') {
+  const box = document.getElementById('sysLog');
+  const el = document.createElement('div');
+  el.className = 'log-entry ' + type;
+  el.textContent = `[${simTime.toFixed(1)}s] ${msg}`;
+  box.appendChild(el);
+  box.scrollTop = box.scrollHeight;
+  // Keep max 40 entries
+  while (box.children.length > 40) box.removeChild(box.firstChild);
+}
+
+// ─── HERO CANVAS ANIMATION ──────────────────────────────────────
+(function heroAnimation() {
+  const hc = document.getElementById('hero-canvas');
+  const hctx = hc.getContext('2d');
+  let nodes = [], ht;
+
+  function resizeHero() {
+    hc.width = hc.parentElement.clientWidth;
+    hc.height = hc.parentElement.clientHeight;
+    nodes = [];
+    for (let i=0; i<50; i++) {
+      nodes.push({
+        x: Math.random()*hc.width, y: Math.random()*hc.height,
+        vx:(Math.random()-0.5)*20, vy:(Math.random()-0.5)*20,
+        r:2+Math.random()*3,
+        color: ['#3B82F6','#7C3AED','#16A34A','#EA580C'][Math.floor(Math.random()*4)]
+      });
+    }
+  }
+
+  function heroLoop(ts) {
+    const dt = (ts-(ht||ts))/1000; ht=ts;
+    hctx.clearRect(0,0,hc.width,hc.height);
+    for (const n of nodes) {
+      n.x += n.vx*dt; n.y += n.vy*dt;
+      if (n.x<0||n.x>hc.width) n.vx*=-1;
+      if (n.y<0||n.y>hc.height) n.vy*=-1;
+    }
+    // Lines
+    for (let i=0; i<nodes.length; i++) {
+      for (let j=i+1; j<nodes.length; j++) {
+        const d = Math.sqrt((nodes[i].x-nodes[j].x)**2+(nodes[i].y-nodes[j].y)**2);
+        if (d<120) {
+          hctx.strokeStyle = nodes[i].color;
+          hctx.globalAlpha = (1-d/120)*0.5;
+          hctx.lineWidth = 1;
+          hctx.beginPath();
+          hctx.moveTo(nodes[i].x,nodes[i].y);
+          hctx.lineTo(nodes[j].x,nodes[j].y);
+          hctx.stroke();
+        }
+      }
+    }
+    // Nodes
+    for (const n of nodes) {
+      hctx.globalAlpha = 0.7;
+      hctx.fillStyle = n.color;
+      hctx.beginPath();
+      hctx.arc(n.x,n.y,n.r,0,Math.PI*2);
+      hctx.fill();
+    }
+    requestAnimationFrame(heroLoop);
+  }
+  resizeHero();
+  window.addEventListener('resize', resizeHero);
+  requestAnimationFrame(heroLoop);
+})();
+
+// ─── HELPERS ────────────────────────────────────────────────────
+function rand(a,b) { return Math.floor(Math.random()*(b-a))+a; }
+function scrollToSim() {
+  document.getElementById('sim-section').scrollIntoView({behavior:'smooth'});
+  setTimeout(() => { generateTerrain(); startSim(); }, 700);
+}
+
+// ─── INIT ───────────────────────────────────────────────────────
+window.addEventListener('resize', () => { resize(); generateTerrain(); });
+resize();
+generateTerrain();
+
+// Start a partial draw immediately
+draw();
+drawMiniMap();
+
+// Auto-start after short delay for effect
+setTimeout(() => {
+  log('Auto-starting demonstration...', 'info');
+  startSim();
+}, 1200);
+
+</script>
+</body>
+</html>
